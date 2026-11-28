@@ -82,6 +82,8 @@ Rad prati redosled koraka jedne analize podataka:
 -   u devetom i desetom poglavlju treniramo, poboljšavamo i na test skupu proveravamo modele mašinskog učenja;
 -   u jedanaestom poglavlju sumiramo odgovore na postavljena pitanja i ograničenja rada.
 
+Da bi rad bio kraći, prikazujemo kod koji pravi ili menja podatke, testove i modele, a ne prikazujemo kod za grafike, pregledne tabele i pomoćne provere. Ceo kod, redom kojim se izvršava, nalazi se u priloženom Rmd fajlu.
+
 # Opis i priprema podataka
 
 ## Šta predstavlja jedan red
@@ -1075,7 +1077,8 @@ korelacije <- sd %>%
 tibble(ocena = ocene, r = korelacije[ocene, "dec"]) %>%
   ggplot(aes(x = reorder(ocena, r), y = r)) +
   geom_col(fill = "steelblue") +
-  geom_text(aes(label = round(r, 2)), hjust = -0.2) +
+  geom_text(aes(label = sprintf("%.2f", r)), hjust = -0.2) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.12))) +
   coord_flip() +
   labs(title = "Korelacija ocena partnera sa odlukom",
        x = NULL, y = "Koeficijent korelacije")
@@ -1106,11 +1109,13 @@ ucesnici %>%
   summarise(prosek = mean(poeni, na.rm = TRUE), .groups = "drop") %>%
   ggplot(aes(x = reorder(osobina, prosek), y = prosek, fill = gender)) +
   geom_col(position = "dodge") +
-  geom_text(aes(label = round(prosek, 1)),
+  geom_text(aes(label = sprintf("%.1f", prosek)),
             position = position_dodge(width = 0.9), hjust = -0.2, size = 3) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.12))) +
   coord_flip() +
-  labs(title = "Šta učesnici kažu da traže kod partnera (od 100 poena)",
-       x = NULL, y = "Prosečan broj poena", fill = NULL)
+  labs(title = "Šta učesnici kažu da traže (od 100 poena)",
+       x = NULL, y = "Prosečan broj poena", fill = NULL) +
+  theme(legend.position = "bottom")
 ```
 
 Muškarci već u upitniku stavljaju privlačnost na prvo mesto (27,2 poena), a zatim inteligenciju (19,4), zabavnost (17,5) i iskrenost (16,4). Žene na prvo mesto stavljaju inteligenciju (21,0), zatim iskrenost (18,2), pa tek onda privlačnost (18,0) i zabavnost (17,3). Na prethodnim graficima, gde su oba pola zajedno, odluku su najjače pratile privlačnost, zabavnost i zajednička interesovanja, a inteligencija i iskrenost mnogo slabije. Da li se ovaj raskorak javlja i kod žena, koje privlačnosti u upitniku daju manje poena, proveravamo hipotezom H4.
@@ -1246,6 +1251,7 @@ Drugi deo: razlika u godinama.
 Razlika u godinama ne može biti negativna i ima dugačak desni rep, što proveravamo koeficijentom asimetrije (kod normalne raspodele on iznosi 0). Zato umesto t-testa koristimo Man-Vitnijev test. Kao veličinu efekta računamo verovatnoću superiornosti, odnosno šansu da nasumično izabran sastanak sa odlukom „ne" ima veću razliku u godinama od nasumično izabranog sastanka sa odlukom „da", gde se jednake razlike računaju kao pola. Vrednost 0,50 znači da efekta nema:
 
 ```{r h3-godine}
+# tabela razlika (razlika u godinama i odluka za svaki sastanak) napravljena je u sestom poglavlju
 asimetrija <- function(x) {
   mean((x - mean(x))^3) / sd(x)^3
 }
@@ -1256,18 +1262,28 @@ test_h3_godine
 
 # verovatnoca superiornosti: statistika W podeljena brojem svih parova "ne" i "da"
 unname(test_h3_godine$statistic) / prod(table(razlika$odluka))
+
+# provera po ucesniku: prosecna razlika u godinama kod "da" i kod "ne" iste osobe
+godine_po_osobi <- razlika %>%
+  group_by(iid, odluka) %>%
+  summarise(prosek = mean(razlika_godina), .groups = "drop") %>%
+  pivot_wider(names_from = odluka, values_from = prosek) %>%
+  filter(!is.na(Da), !is.na(Ne))
+c(ucesnika = nrow(godine_po_osobi), da = mean(godine_po_osobi$Da), ne = mean(godine_po_osobi$Ne),
+  manja_kod_da = mean(godine_po_osobi$Da < godine_po_osobi$Ne))
+wilcox.test(godine_po_osobi$Da, godine_po_osobi$Ne, paired = TRUE)$p.value
 ```
 
-Koeficijent asimetrije iznosi 1,82, što potvrđuje jaku desnu zakrivljenost. Man-Vitnijev test daje p = 0,00013, pa formalno odbacujemo H0, ali verovatnoća superiornosti iznosi samo 0,525, a medijana razlike je u obe grupe 3 godine. Razlika postoji, ali je praktično zanemarljiva.
+Koeficijent asimetrije iznosi 1,82, što potvrđuje jaku desnu zakrivljenost. Man-Vitnijev test daje p = 0,00013, ali verovatnoća superiornosti iznosi samo 0,525, a medijana razlike je u obe grupe 3 godine. Test nad redovima meša različite ljude, pa smo, kao kod rase, svaku osobu poredili sa njom samom. Kod 492 učesnika koji imaju oba odgovora prosečna razlika u godinama je 3,46 godina kod odgovora „da" i 3,90 kod „ne" (upareni Vilkoksonov test, p \< 0,001), a 61% njih kaže „da" partnerima koji su im u proseku bliži po godinama. Efekat je dakle stvaran, ali mali: manje od pola godine.
 
-Hipoteza H3 je zato delimično potvrđena. Ista rasa ima primetan uticaj kada svaku osobu poredimo sa njom samom, pre svega kod žena, dok je uticaj razlike u godinama zanemarljiv.
+Hipoteza H3 je zato delimično potvrđena. Ista rasa ima primetan uticaj kada svaku osobu poredimo sa njom samom, pre svega kod žena, a manja razlika u godinama ima stvaran, ali mali uticaj.
 
 ## H4: Izjavljene i stvarne preferencije
 
 -   H0: Osobine koje učesnici pre događaja navode kao najvažnije su iste one koje najviše utiču na njihove odluke.
 -   H1: Izjavljene i stvarne preferencije se razlikuju.
 
-H4 proveravamo na dva nezavisna načina, pomoću modela i pomoću upitnika posle događaja.
+H4 proveravamo na dva načina, pomoću modela i pomoću upitnika posle događaja.
 
 ### Provera pomoću modela
 
@@ -1357,7 +1373,7 @@ Obe provere vode istom zaključku, pa odbacujemo H0 i potvrđujemo H4. Učesnici
 | H1: muškarci češće kažu „da" | Hi-kvadrat test i Man-Vitnijev test po učesniku | \< 0,001; \< 0,001 | razlika od 11 procentnih poena (47,4% prema 36,5%) | Potvrđena |
 | H2: privlačnost više utiče na muškarce | Logistička regresija sa interakcijom i Man-Vitnijev test nagiba po učesniku | \< 0,001; 0,034 | OR interakcije = 1,19; nagib 16,5 prema 15,0 poena po oceni | Potvrđena, ali je razlika mala |
 | H3: ista rasa | Hi-kvadrat test i upareni Vilkoksonov test po učesniku | 0,033; \< 0,001 | razlika od 6,2 poena po učesniku (žene 10,9, muškarci 1,8) | Potvrđena, pre svega kod žena |
-| H3: razlika u godinama | Man-Vitnijev test | \< 0,001 | verovatnoća superiornosti 0,525, zanemarljiv efekat | Formalno potvrđena, efekat zanemarljiv |
+| H3: razlika u godinama | Man-Vitnijev test i upareni Vilkoksonov test po učesniku | \< 0,001 | verovatnoća superiornosti 0,525; po učesniku 3,46 prema 3,90 godina | Potvrđena, ali je efekat mali |
 | H4: razlika izjavljenih i stvarnih preferencija | Logistička regresija po polu i upareni Vilkoksonov test za talase 15 do 21 | \< 0,001 za privlačnost | promena ranga osobina i skok privlačnosti za +8,4 poena | Potvrđena, izraženije kod žena |
 
 # Nove promenljive
@@ -1586,7 +1602,7 @@ Skup sd_fe ima 8.378 redova i 72 kolone (64 početne, sedam numeričkih novih pr
 
 # Mašinsko učenje
 
-U ovom poglavlju prelazimo na centralni zadatak rada, a to je treniranje i evaluacija modela mašinskog učenja koji na osnovu profila učesnika i njegovih ocena sa sastanka predviđaju binarnu odluku dec. Koristimo metode obrađene na predmetu koje su prilagođene problemu binarne klasifikacije:
+U ovom poglavlju treniramo modele koji na osnovu profila učesnika i njegovih ocena sa sastanka predviđaju odluku dec. Koristimo metode sa predmeta prilagođene binarnoj klasifikaciji:
 
 | Metoda | Oblast iz predmeta | Uloga u radu |
 |------------------|------------------------|------------------------------|
@@ -1595,18 +1611,16 @@ U ovom poglavlju prelazimo na centralni zadatak rada, a to je treniranje i evalu
 | k najbližih suseda, class::knn | Statističko učenje | neparametarski model, poređenje fleksibilnosti |
 | k-struka unakrsna validacija | Metode ponovnog uzorkovanja, resampling | pravilna evaluacija modela i izbor hiperparametara po učesniku |
 
-Iako se na kursu veliki deo vremena posvećuje klasičnoj linearnoj regresiji, nju ovde ne možemo direktno da primenimo za klasifikaciju jer bi za binarnu promenljivu 0/1 predviđala vrednosti koje izlaze van intervala [0, 1] i koje se ne mogu tumačiti kao verovatnoće. Zato kao osnovni parametarski model koristimo logističku regresiju, koja pomoću logističke funkcije modeluje logaritam šanse za potvrdan odgovor log(p / (1 - p)) i garantuje da je svako predviđanje validna verovatnoća između 0 i 1.
+Običnu linearnu regresiju ne koristimo, jer bi za promenljivu 0/1 predviđala i vrednosti van intervala [0, 1], koje nisu verovatnoće. Logistička regresija modeluje logaritam šanse log(p / (1 - p)), pa je svako njeno predviđanje verovatnoća između 0 i 1.
 
-```{r ml-biblioteke}
+```{r ml-biblioteke, include = FALSE}
 library(glmnet)
 library(class)
 ```
 
 ## Podela na trening i test skup
 
-Iz tabele sd_fe prvo izbacujemo identifikatore partnera pid i događaja wave, dok kolonu iid privremeno zadržavamo samo kako bismo izveli pravilnu podelu podataka. Ceo skup delimo u odnosu 80% prema 20% na trening skup, na kom ćemo učiti modele i birati hiperparametre pomoću unakrsne validacije, i test skup koji ostavljamo potpuno po strani za konačnu proveru.
-
-Kao što smo najavili u drugom poglavlju, podelu na trening i test skup radimo na nivou učesnika (iid). Nasumično biramo 80% od 551 učesnika i sve njihove sastanke smeštamo u trening skup, dok preostalih 20% učesnika sa svim svojim sastancima ide u test skup. Time osiguravamo da model na testiranju ocenjujemo na potpuno novim ljudima čije navike u ocenjivanju nikada ranije nije video:
+Iz tabele sd_fe izbacujemo pid i wave, a iid zadržavamo samo za podelu podataka. Kao što smo najavili u drugom poglavlju, podelu radimo po učesniku: nasumično biramo 80% od 551 učesnika i sve njihove sastanke stavljamo u trening skup, na kom učimo modele i biramo hiperparametre, a ostalih 20% učesnika ide u test skup, koji koristimo tek za konačnu proveru. Tako model na testu ocenjujemo na ljudima čije navike u ocenjivanju nikada nije video:
 
 ```{r ml-podela}
 # podela na trening (80%) i test (20%) po ucesniku (iid)
@@ -1628,19 +1642,13 @@ tibble(skup = c("trening", "test"),
 length(intersect(trening$iid, test$iid))
 ```
 
-Provera preseka potvrđuje da nijedan učesnik nije završio u oba skupa. U trening skupu imamo 441 učesnika sa 6.732 sastanka (42,7% odluka „da"), dok test skup čini 110 učesnika sa 1.646 sastanaka (39,1% odluka „da"), što je sasvim dobra i ujednačena podela.
+Nijedan učesnik nije u oba skupa. Trening skup ima 441 učesnika i 6.732 sastanka (42,7% odgovora „da"), a test skup 110 učesnika i 1.646 sastanaka (39,1%).
 
 ## Priprema promenljivih
 
-Kako bi svi algoritmi dobili čiste i uporedive ulazne podatke, pripremu promenljivih sprovodimo kroz tri koraka unutar jedinstvene funkcije:
+Funkcija pripremi() sprovodi tri koraka. Prvo popunjava prazna polja, numeričke kolone medijanom, a faktorske najčešćom kategorijom (modusom). Zatim funkcijom model.matrix() svaku kategorijsku kolonu pretvara u binarne 0/1 kolone, bez prve, referentne kategorije (one-hot encoding). Na kraju sve kolone standardizuje na prosek 0 i standardnu devijaciju 1. Funkcija ima i opciju regresione imputacije, koju isprobavamo u desetom poglavlju.
 
-1.  Prvi korak je imputacija nedostajućih vrednosti, gde numeričke kolone popunjavamo medijanom, a faktorske najčešćom kategorijom (modusom).
-2.  Drugi korak je kreiranje veštačkih promenljivih (one-hot encoding) pomoću funkcije model.matrix(), koja svaku kategorijsku kolonu pretvara u skup binarnih 0/1 indikatora uz izostavljanje prve, referentne kategorije.
-3.  Treći korak je standardizacija svih kolona na aritmetičku sredinu 0 i standardnu devijaciju 1. Ovo je ključno za algoritam k najbližih suseda (kNN) koji računa Euklidska rastojanja između tačaka, pa bi bez standardizacije kolone sa većim rasponom poput poena od 0 do 100 potpuno dominirale nad ocenama od 1 do 10. Isto važi i za kažnjavanje koeficijenata kod ridge i lasso modela.
-
-Pored osnovne imputacije medijanom, u funkciju pripremi() odmah ugrađujemo i opciju za regresionu imputaciju koju ćemo detaljno opisati i isprobati u desetom poglavlju.
-
-Najvažnije pravilo u ovom koraku jeste da se sve statistike za pripremu podataka, uključujući medijane, moduse, proseke i standardne devijacije, računaju isključivo na trening delu podataka, a zatim se te iste naučene vrednosti samo primenjuju na validacioni ili test skup. Kada bismo medijanu ili standardizaciju računali nad celom tabelom pre podele, podaci iz test skupa bi iscurili u proces treniranja:
+Sve statistike za pripremu (medijane, modusi, proseci i standardne devijacije) računaju se samo na trening delu, a zatim se primenjuju na validacioni ili test deo. Da ih računamo nad celom tabelom, informacije iz test skupa bi iscurile u treniranje:
 
 ```{r ml-priprema}
 nauci_pripremu <- function(podaci) {
@@ -1712,29 +1720,26 @@ primer <- pripremi(trening, test)
 dim(primer$X_tr)
 ```
 
-Nakon širenja faktorskih kolona u binarne indikatore i izbacivanja konstantnih kolona (poput prazne kategorije za starosedelačku rasu), matrica prediktora X_tr ima 6.732 reda i 96 ulaznih kolona.
+Posle pretvaranja kategorija u binarne kolone i izbacivanja konstantnih kolona (poput prazne kategorije za starosedelačku rasu), matrica X_tr ima 6.732 reda i 96 kolona.
 
-Pošto svi modeli dobijaju ulaz iz iste funkcije pripremi(), skaliranje obeležja je urađeno za sve modele, a ne samo za neke. Ipak, ono nema istu ulogu kod svakog algoritma:
+Standardizacija je urađena za sve modele, ali nije svima jednako važna. Kod kNN modela je neophodna, jer bi inače rastojanje određivale kolone sa najvećim rasponom, poput poena od 0 do 100. Kod ridge i lasso regresije kazna deluje na veličinu koeficijenata, pa kolone moraju biti na istoj skali da bi bile ravnopravno kažnjene. Kod obične logističke regresije ne menja predviđanja, već samo čini koeficijente uporedivim.
 
--   kod kNN modela skaliranje je neophodno, jer bez njega rastojanje određuju kolone sa najvećim rasponom vrednosti;
--   kod ridge i lasso regresije kazna λ deluje na veličinu koeficijenata, pa sve kolone moraju biti na istoj skali da bi bile kažnjene ravnopravno (funkcija glmnet() i sama interno standardizuje kolone, pa je naš korak ovde samo usklađen sa njom);
--   kod obične logističke regresije skaliranje ne menja predviđene verovatnoće, već samo koeficijente čini međusobno uporedivim, jer svaki koeficijent tada pokazuje uticaj promene od jedne standardne devijacije;
--   osnovni model ne koristi prediktore, pa za njega skaliranje nema nikakav uticaj.
-
-Takođe, u podrazumevanom pozivu funkcije iz skupa ulaznih promenljivih izbacujemo kolone like i prob. Kao što smo videli u šestom poglavlju, opšta ocena dopadanja like je praktično drugačije formulisano pitanje o samoj odluci dec. Naš primarni cilj je da otkrijemo kako konkretne osobine partnera (privlačnost, inteligencija, iskrenost, zabavnost, ambicioznost i zajednička interesovanja) i profil učesnika predviđaju odluku, dok ćemo model koji uključuje i kolone like i prob prikazati na kraju poglavlja radi poređenja.
+Kolone like i prob podrazumevano izbacujemo, jer pitanje like praktično meri isto što i odluka (drugo poglavlje). Model sa njima prikazujemo na kraju poglavlja radi poređenja.
 
 ## Mere uspešnosti
 
-Pošto nam modeli za svaki sastanak vraćaju verovatnoću potvrdnog odgovora p, uz standardni prag odlučivanja od 0,50 računamo šest metrika uspešnosti:
+Modeli za svaki sastanak daju verovatnoću odgovora „da", a uz prag 0,5 i predviđenu odluku. Računamo šest mera:
 
--   tačnost (accuracy), kao ukupan procenat tačno pogođenih odluka;
--   preciznost (precision), koja govori koliki je udeo stvarnih odgovora „da" među svim sastancima za koje je model predvideo „da";
--   odziv (recall / osetljivost), koji meri koliki je udeo stvarnih odgovora „da" model uspeo da pronađe;
--   specifičnost (specificity), koja pokazuje koliki je udeo stvarnih odgovora „ne" model tačno prepoznao;
--   F1 meru, koja predstavlja harmonijsku sredinu preciznosti i odziva i daje dobar balans na neuravnoteženim klasama;
--   AUC (površinu ispod ROC krive), koja meri sposobnost modela da razdvoji klase nezavisno od izabranog praga preseka i koju koristimo kao glavnu metriku za poređenje modela.
+| Mera | Šta pokazuje |
+|------------------|------------------------------------------------|
+| Tačnost | udeo tačno predviđenih odluka |
+| Preciznost | koliko je stvarnih „da" među sastancima za koje model predviđa „da" |
+| Odziv | koliki udeo stvarnih „da" model pronalazi |
+| Specifičnost | koliki udeo stvarnih „ne" model prepoznaje |
+| F1 | harmonijska sredina preciznosti i odziva |
+| AUC | površina ispod ROC krive: verovatnoća da model sastanku sa odgovorom „da" da veću verovatnoću nego sastanku sa odgovorom „ne", nezavisno od praga |
 
-Samu AUC vrednost računamo direktno preko rangova predviđenih verovatnoća, pošto je ona matematički ekvivalentna verovatnoći da model nasumično izabranom sastanku sa stvarnom odlukom „da" dodeli veću verovatnoću nego nasumično izabranom sastanku sa odlukom „ne":
+AUC je glavna mera za poređenje modela, jer ne zavisi od izabranog praga. Računamo je preko rangova predviđenih verovatnoća, isto kao statistiku Man-Vitnijevog testa.
 
 ```{r ml-metrike}
 # racunanje AUC preko rangova (ekvivalentno Man-Vitni statistici)
@@ -1764,17 +1769,13 @@ metrike <- function(y, p, prag = 0.5) {
 
 ## Unakrsna validacija
 
-Za ocenjivanje modela i podešavanje hiperparametara pre izlaska na test skup koristimo petostruku unakrsnu validaciju (5-fold cross-validation) nad trening skupom. Baš kao i kod početne podele podataka, i ovde preklope (foldove) formiramo na nivou učesnika iid. Svih 441 učesnika iz trening skupa delimo u pet grupa, pa u svakom od pet koraka model učimo na četiri grupe učesnika (gde se unutar funkcije pripremi() iznova računaju medijane i standardizacija samo na ta četiri preklopa), a predviđamo verovatnoće za petu grupu:
-
-Na ovaj način svaki sastanak iz trening skupa dobija predviđanje od modela koji tog učesnika nije video tokom učenja, dok test skup ostaje potpuno netaknut sve do kraja desetog poglavlja.
+Modele poredimo i hiperparametre biramo petostrukom unakrsnom validacijom na trening skupu. I ovde preklope pravimo po učesniku: 441 učesnika delimo u pet grupa, model učimo na četiri, a predviđamo za petu, pri čemu funkcija pripremi() medijane i standardizaciju svaki put računa samo na četiri grupe za učenje. Tako svaki sastanak dobija predviđanje od modela koji tog učesnika nije video, a test skup ostaje netaknut do kraja desetog poglavlja:
 
 ```{r ml-cv-funkcija}
 set.seed(2026)
 fold_po_ucesniku <- sample(rep(1:5, length.out = n_distinct(trening$iid)))
 names(fold_po_ucesniku) <- unique(trening$iid)
 fold <- fold_po_ucesniku[as.character(trening$iid)]
-
-table(fold)
 
 cv_grupno <- function(model, izbaci = c("iid", "like", "prob"), podaci = trening,
                       imputacija = "medijana", vrati_p = FALSE, ...) {
@@ -1792,15 +1793,17 @@ cv_grupno <- function(model, izbaci = c("iid", "like", "prob"), podaci = trening
 
 ## Modeli
 
-Sve modele pišemo u obliku standardizovanih funkcija kako bismo ih ravnopravno testirali kroz istu petlju unakrsne validacije cv_grupno():
+Svaki model je funkcija koja prima pripremljene podatke, pa sve modele proveravamo istom petljom cv_grupno():
 
--   Osnovni (naivni) model svakom sastanku dodeljuje konstantnu verovatnoću jednaku udelu klase „da" u trening skupu (oko 0,427). Pošto je to manje od praga 0,50, ovaj model uvek predviđa brojniju klasu „ne" i služi nam kao referentna nula.
--   Obična logistička regresija prima svih 96 prediktora bez ikakvog ograničenja ili kažnjavanja koeficijenata.
--   Ridge regresija (L2 regularizacija, alpha = 0) na funkciju gubitka dodaje kazneni član proporcionalan zbiru kvadrata koeficijenata λ \* Σβ². Time smanjuje koeficijente ka nuli i ublažava problem multikolinearnosti između povezanih ocena.
--   Lasso regresija (L1 regularizacija, alpha = 1) koristi kaznu proporcionalnu zbiru apsolutnih vrednosti koeficijenata λ \* Σ\|β\|, čime manje bitne koeficijente postavlja na tačnu nulu i tako automatski vrši selekciju promenljivih.
--   Metod k najbližih suseda (kNN) je neparametarski algoritam koji za svaki novi sastanak pronalazi k najsličnijih sastanaka u trening skupu po Euklidskom rastojanju i vraća udeo odgovora „da" među tim susedima. Za početno poređenje postavljamo k = 51.
+| Model | Kako radi |
+|------------------|------------------------------------------------|
+| Osnovni | svakom sastanku daje udeo odgovora „da" u trening skupu (oko 0,43), pa uvek predviđa „ne"; služi kao donja granica |
+| Logistička regresija | svih 96 kolona, bez kazne |
+| Ridge (alpha = 0) | dodaje kaznu λ \* Σβ², koja smanjuje koeficijente i ublažava multikolinearnost |
+| Lasso (alpha = 1) | dodaje kaznu λ \* Σ\|β\|, koja manje važne koeficijente postavlja na nulu i tako bira promenljive |
+| kNN (k = 51) | za svaki sastanak nalazi 51 najsličniji sastanak iz treninga po Euklidskom rastojanju i vraća udeo odgovora „da" među njima |
 
-Optimalnu jačinu kazne λ kod ridge i lasso modela unutar svakog preklopa bira funkcija cv.glmnet() pomoću unutrašnje unakrsne validacije grupisanje po učesniku, čime se maksimizuje AUC skor:
+Jačinu kazne λ kod ridge i lasso modela bira funkcija cv.glmnet() unutrašnjom unakrsnom validacijom, takođe po učesniku, tako da AUC bude najveći:
 
 ```{r ml-modeli}
 m_osnovni <- function(deo) {
@@ -1836,8 +1839,6 @@ kljuc_cache <- rlang::hash(list(
 ))
 ```
 
-Jedina razlika u pozivu između ridge i lasso modela jeste vrednost parametra alpha u funkciji glmnet().
-
 ## Poređenje modela
 
 ```{r ml-cv, cache = koristi_cache, cache.extra = kljuc_cache}
@@ -1856,17 +1857,15 @@ rezultati_cv %>%
   arrange(desc(auc))
 ```
 
-Rezultati unakrsne validacije daju veoma jasnu početnu sliku. Osnovni model koji uvek predviđa „ne" ostvaruje tačnost od 57,3%, dok su mu odziv i F1 mera nepostojeći jer ne pronalazi nijedan pozitivan sastanak. Svi obučeni modeli ga ubedljivo nadmašuju.
+Osnovni model uvek predviđa „ne", pa mu je tačnost 57,3%, koliko ima odgovora „ne" u trening skupu, a preciznost i F1 se ne mogu izračunati. Njegov AUC je 0,47 umesto 0,50 zato što svaki preklop dobija malo drugačiju konstantu, pa spojena predviđanja pet preklopa nisu potpuno ista. Svi pravi modeli ga jasno nadmašuju.
 
-Najbolji rezultat postižu regularizovani linearni modeli, i to na prvom mestu lasso sa AUC skorom od 0,836, tačnošću od 75,4% i F1 merom od 0,698, a odmah iza njega je ridge sa AUC vrednošću od 0,832. Obična logistička regresija bez regularizacije zaostaje sa AUC skorom od 0,819 i tačnošću od 74,9%. Razlog za ovu razliku leži u tome što matrica prediktora ima čak 96 kolona (uključujući 17 hobija i mnoštvo binarnih kolona za fakultetska usmerenja i željene karijere), pa obična logistička regresija počinje blago da se preprilagođava šumu u trening podacima, dok lasso i ridge uspešno suzbijaju uticaj nebitnih kolona.
+Najbolji je lasso (AUC 0,836, tačnost 75,4%, F1 0,698), a odmah iza njega ridge (AUC 0,832). Logistička regresija bez kazne ima niži AUC (0,819) i tačnost od 74,9%, ali skoro isti F1 (0,699), jer pronalazi nešto više stvarnih „da". Niži AUC je očekivan, jer matrica ima 96 kolona, uključujući 17 interesovanja i mnogo binarnih kolona za oblasti i karijere, pa se model bez kazne delom prilagođava šumu u trening podacima, a kazna kod lasso i ridge modela to sprečava.
 
-Algoritam kNN sa k = 51 se u ovom početnom krugu pokazao najslabije od svih pravih modela, sa AUC vrednošću od 0,768 i tačnošću od 70,0%. Razlog za ovako slab rezultat je klasično prokletstvo dimenzionalnosti: kada kNN računa Euklidsko rastojanje kroz 96 kolona, razlike u desetinama nebitnih kolona o hobijima i oblastima studija potpuno zamaskiraju sličnost po onih par ključnih ocena sa sastanka. Ovu pretpostavku ćemo direktno proveriti i rešiti u sledećem poglavlju.
-
-Pored toga, već iz eksplorativne analize znamo da verovatnoća odluke „da" raste prilično monotono i ravnomerno sa porastom ključnih ocena partnera, zbog čega linearni modeli u ovom problemu prirodno imaju prednost nad neparametarskim metodama.
+Najslabiji pravi model je kNN sa k = 51 (AUC 0,768, tačnost 70,0%). Pretpostavljamo da je razlog veliki broj kolona: u rastojanju kroz 96 kolona razlike u desetinama nevažnih kolona prikrivaju sličnost po nekoliko ključnih ocena. To proveravamo u desetom poglavlju. Linearni modeli imaju prednost i zato što verovatnoća odgovora „da" raste ravnomerno sa ocenama partnera, kao što smo videli u šestom poglavlju.
 
 ## Model sa ocenama like i prob
 
-Za kraj ovog poglavlja proveravamo koliko bi skočile performanse modela kada bismo u prediktore vratili i opšti utisak like i procenjenu šansu prob:
+Na kraju proveravamo koliko bi modeli bili bolji sa kolonama like i prob:
 
 ```{r ml-like-prob, cache = koristi_cache, cache.extra = kljuc_cache, dependson = "ml-cv"}
 set.seed(2026)
@@ -1884,21 +1883,21 @@ rezultati_cv %>%
   mutate(across(where(is.numeric), ~ round(.x, 3)))
 ```
 
-Uključivanjem ove dve kolone AUC skor kod logističke regresije raste sa 0,819 na 0,843, dok kod lasso modela raste sa 0,836 na 0,856. Poboljšanje od oko 2 procentna poena u AUC skoru je umereno: kolona like donosi nešto dodatne informacije o odluci, ali ne mnogo, i naš osnovni lasso model bez nje ostaje sasvim blizu po tačnosti. To znači da šest pojedinačnih ocena osobina i naše izvedene promenljive već uspevaju da uhvate najveći deo onoga što čini opšti utisak o partneru, pa kroz naredno poglavlje nastavljamo sa usavršavanjem modela bez kolona like i prob.
+AUC raste sa 0,819 na 0,843 kod logističke regresije i sa 0,836 na 0,856 kod lasso modela, odnosno za oko 0,02. Poboljšanje je umereno, pa šest ocena osobina i izvedene promenljive već hvataju veći deo onoga što meri opšti utisak like. U nastavku zato radimo bez kolona like i prob.
 
 # Iteracije modela
 
-Nakon početnog poređenja u kom smo koristili podrazumevane postavke, u ovom poglavlju sistematski prolazimo kroz nekoliko iteracija i na trening skupu pomoću unakrsne validacije pratimo šta zaista podiže kvalitet predviđanja. Ispitujemo podešavanje hiperparametara (λ i k), izbor promenljivih i proveru multikolinearnosti, dodavanje nelinearnih članova, regresionu imputaciju nedostajućih vrednosti i pomeranje praga odlučivanja. Na samom kraju poglavlja najbolje modele izvodimo na test skup koji do sada nismo koristili.
+U ovom poglavlju unakrsnom validacijom na trening skupu proveravamo šta poboljšava modele: izbor hiperparametara λ i k, izbor promenljivih, nelinearne članove, regresionu imputaciju i prag odluke. Na kraju najbolje modele proveravamo na test skupu, koji do tada ne koristimo.
 
 ## Podešavanje hiperparametara
 
-Hiperparametri su vrednosti koje sam algoritam ne može da nauči direktno iz jednačine modela, već ih biramo spolja pomoću unakrsne validacije kako bismo pronašli najbolju ravnotežu između pristrasnosti i varijanse.
+Hiperparametri su vrednosti koje model ne uči iz podataka, već ih biramo unakrsnom validacijom.
 
 ### Jačina kazne λ
 
-Kod lasso i ridge regresije ključni hiperparametar je jačina regularizacije λ. Pokrećemo unakrsnu validaciju nad celim trening skupom i crtamo zavisnost AUC skora od logaritma parametra λ:
+Za lasso i ridge regresiju crtamo AUC u unakrsnoj validaciji za različite vrednosti kazne λ:
 
-```{r it-lambda, cache = koristi_cache, cache.extra = kljuc_cache, fig.height = 4}
+```{r it-lambda, echo = FALSE, cache = koristi_cache, cache.extra = kljuc_cache, fig.height = 4}
 set.seed(2026)
 cv_lasso <- cv.glmnet(primer$X_tr, primer$y_tr, family = "binomial", alpha = 1,
                       type.measure = "auc", foldid = as.integer(fold))
@@ -1918,15 +1917,13 @@ tibble(model = c("Lasso", "Ridge"),
   mutate(across(where(is.numeric), ~ signif(.x, 3)))
 ```
 
-Na graficima vidimo kako se ponaša model kada menjamo jačinu kazne, pri čemu brojevi na gornjoj ivici pokazuju koliko je od 96 kolona ostalo u modelu sa koeficijentom različitim od nule. Na desnoj strani grafika, gde je vrednost -log(λ) velika (odnosno gde je sama kazna λ skoro nula), model zadržava skoro sve kolone i daje niži AUC od oko 0,822 zbog preprilagođavanja. Kako idemo ulevo i pojačavamo kaznu, lasso postepeno gasi nebitne promenljive i AUC dostiže svoj maksimum od 0,837 pri λ = 0,0178 (leva isprekidana linija, lambda.min), dok dalje pojačavanje kazne briše i korisne ocene pa kriva naglo pada.
+Brojevi na gornjoj ivici grafika pokazuju koliko kolona ostaje u modelu. Levo, gde je kazna skoro nula, lasso zadržava skoro sve kolone i AUC je oko 0,822. Kako se kazna pojačava, lasso izbacuje nevažne kolone i AUC dostiže najviše 0,837 pri λ = 0,0178 (leva isprekidana linija), a dalje pojačavanje briše i korisne ocene, pa AUC pada.
 
 ### Broj suseda k
 
-Kod algoritma k najbližih suseda broj suseda k direktno kontroliše fleksibilnost modela. Malo k (recimo k = 5) daje veoma fleksibilan model koji se oslanja na svega par najsličnijih tačaka pa ima nisku pristrasnost ali veliku varijansu, dok veliko k uprosečava mnogo sastanaka i daje glatkiju granicu odlučivanja.
+Malo k, na primer 5, znači da model gleda samo nekoliko najsličnijih sastanaka, pa je predviđanje nestabilno, a veliko k uzima prosek mnogo sastanaka, pa predviđanje postaje previše uopšteno. U devetom poglavlju pretpostavili smo da kNN radi loše zbog velikog broja nevažnih kolona. Zato za k od 5 do 151 poredimo kNN sa svih 96 kolona i kNN sa samo 13 kolona (šest ocena i sedam novih promenljivih):
 
-U prethodnom poglavlju smo posumnjali da kNN radi loše prvenstveno zbog desetina nebitnih kolona koje kvare obračun Euklidskog rastojanja. Zato ovde kroz mrežu vrednosti k od 5 do 151 paralelno testiramo dve verzije kNN modela: jednu sa svih 96 kolona i drugu u kojoj zadržavamo samo 13 ključnih promenljivih (šest ocena sa sastanka i sedam izvedenih promenljivih iz osmog poglavlja):
-
-```{r it-knn, cache = koristi_cache, cache.extra = kljuc_cache, fig.height = 4}
+```{r it-knn, echo = FALSE, cache = koristi_cache, cache.extra = kljuc_cache, fig.height = 4}
 kolone_knn <- c(osobine, nove)
 izbaci_knn <- setdiff(names(trening), c("dec", kolone_knn))
 
@@ -1958,17 +1955,15 @@ najbolji_knn %>%
   mutate(across(where(is.numeric), ~ round(.x, 3)))
 ```
 
-Grafik daje izuzetno jasan rezultat i u potpunosti potvrđuje našu hipotezu o prokletstvu dimenzionalnosti. Crvena kriva koja koristi samo ocene sa sastanka i izvedene promenljive leži drastično iznad plave krive sa svim kolonama za svaku vrednost parametra k. Takođe vidimo da kod obe verzije veći broj suseda donosi stabilnije verovatnoće, pa suženi kNN model pri k = 151 dostiže AUC od 0,828, tačnost od 75,5% i F1 meru od 0,713, čime staje rame uz rame sa ridge i lasso regresijom. Vrednost k = 151 je najveća u našoj mreži, ali se od k = 51 nadalje AUC gotovo ne menja (0,826 do 0,828), pa od daljeg povećavanja ne očekujemo primetan dobitak.
+Pretpostavka je potvrđena: kNN sa 13 kolona je bolji od kNN sa svim kolonama za svako k (na primer AUC 0,826 prema 0,768 pri k = 51). Kod obe verzije veće k daje bolji rezultat, pa suženi kNN pri k = 151 dostiže AUC 0,828, tačnost 75,5% i F1 0,713, skoro koliko lasso i ridge. Vrednost 151 je najveća u mreži, ali se od k = 51 AUC gotovo ne menja (od 0,826 do 0,828), pa veće k ne bi primetno pomoglo.
 
 ## Izbor promenljivih
 
-Sada detaljnije ispitujemo koje su to promenljive od početnih 96 zaista bitne za predviđanje odluke, koristeći koeficijente lasso modela i analizu faktora rasta varijanse (VIF).
-
 ### Lasso
 
-Pogledajmo prvo koliko je tačno kolona lasso model pri optimalnom λ = 0,0178 zadržao u jednačini i koje promenljive imaju najveće standardizovane koeficijente:
+Koeficijenti lasso modela pri λ = 0,0178 pokazuju koje od 96 kolona model koristi:
 
-```{r it-lasso-koef}
+```{r it-lasso-koef, echo = FALSE}
 koef_lasso <- coef(cv_lasso, s = "lambda.min")
 
 koef_tabela <- tibble(promenljiva = rownames(koef_lasso),
@@ -1987,13 +1982,13 @@ koef_tabela %>%
   mutate(koeficijent = round(koeficijent, 3))
 ```
 
-Vidimo da je lasso uradio veoma oštru selekciju: od ukupno 96 kolona, čak 78 je postavio na tačnu nulu i izbacio iz modela, zadržavši svega 18 prediktora. Na samom vrhu po jačini uticaja su sirova ocena privlačnosti attr (0,624), zajednička interesovanja shar (0,418) i zabavnost fun (0,333), a odmah iza njih je naša izvedena promenljiva attr_relativno (0,325). Na petom mestu je još jedna naša nova kolona, broj_na_ocena sa negativnim koeficijentom od -0,227, što potvrđuje da je čuvanje informacije o preskočenim ocenama bio dobar potez. U modelu su ostali još i važnost iste rase imprace, pol učesnika, evropska i azijska rasa, nekoliko preferencija i ponderisana ocena, dok su skoro svi hobiji i oblasti studija obrisani.
+Lasso je 78 od 96 kolona postavio na nulu i zadržao 18. Najveće koeficijente imaju privlačnost attr (0,624), zajednička interesovanja shar (0,418), zabavnost fun (0,333) i nova promenljiva attr_relativno (0,325), a zatim broj_na_ocena (-0,227), pa se čuvanje informacije o praznim ocenama pokazalo korisnim. U modelu su ostali još važnost iste rase imprace, pol, dve kategorije rase, nekoliko preferencija i ponderisana ocena, dok su skoro sva interesovanja i sve oblasti studija izbačene.
 
 ### Multikolinearnost
 
-U šestom i osmom poglavlju videli smo da su ocene sa sastanka i nove izvedene kolone poput proseka svih ocena međusobno jako korelisane. Da bismo izmerili stepen multikolinearnosti u običnoj logističkoj regresiji, računamo faktor rasta varijanse (VIF) za šest ocena i tri izvedene kolone, pri čemu vrednosti VIF veće od 5 ili 10 ukazuju na ozbiljno preklapanje:
+Ocene sa sastanka i zbirne ocene su međusobno jako povezane, pa za šest ocena i tri izvedene kolone u logističkoj regresiji računamo faktor rasta varijanse (VIF). VIF iznad 5, a naročito iznad 10, znači ozbiljno preklapanje kolona:
 
-```{r}
+```{r it-vif}
 # provera multikolinearnosti pomocu VIF faktora
 # VIF iz korelacija procenjenih koeficijenata (isti rezultat kao car::vif za numericke prediktore)
 vif_glm <- function(model) {
@@ -2013,15 +2008,11 @@ model_vif_2 <- update(model_vif, . ~ . - prosek_ocena)
 sort(round(vif_glm(model_vif_2), 1), decreasing = TRUE)
 ```
 
-U prvom modelu kolona prosek_ocena ima ogroman VIF od čak 75,9, dok šest pojedinačnih ocena ima VIF između 5,4 i 6,1. To je sasvim logično jer je prosek_ocena čista aritmetička sredina tih šest ocena, pa u linearnom modelu pravi skoro savršenu kolinearnost. Čim u drugom koraku izbacimo prosek_ocena iz modela, VIF vrednosti za svih šest ocena padaju na potpuno bezbedan nivo između 1,6 i 3,3, dok jedino ponderisana_ocena ostaje visoka sa 12,9 jer i ona kombinuje iste te ocene.
+Kolona prosek_ocena ima VIF 75,9, jer je ona prosek istih šest ocena, ponderisana_ocena 14,7, a šest ocena od 5,4 do 6,1. Bez kolone prosek_ocena VIF šest ocena pada na 1,6 do 3,3, a ponderisana_ocena ostaje na 12,9, jer i ona kombinuje iste ocene. Kolone ipak ne izbacujemo ručno, jer lasso i ridge kaznom rešavaju preklapanje (lasso je prosek_ocena izbacio sam), ali koeficijente obične logističke regresije za ove kolone ne tumačimo. Iz istog razloga sve preferencije attr1_1 do shar1_1 ne bi trebalo zajedno stavljati u običnu regresiju, jer im je zbir uvek 100, pa je šesta određena ostalim pet.
 
-Iz istog matematičkog razloga u ovakvu proveru ne treba stavljati svih šest kolona početnih preferencija attr1_1 do shar1_1 odjednom, jer je njihov zbir uvek fiksiran na 100, pa je svaka šesta kolona u potpunosti određena zbirom preostalih pet.
+## Kvadratni član i interakcija
 
-## Transformacije promenljivih
-
-### Kvadratni član i interakcija
-
-Sada proveravamo da li logističkoj regresiji možemo da pomognemo dodavanjem nelinearnih članova i interakcija. Na osnovu nalaza iz šestog i sedmog poglavlja u model ubacujemo kvadratni član ocene privlačnosti attr² kako bismo uhvatili eventualno zakrivljenje, kao i interakciju attr \* pol iz hipoteze H2:
+U logističku regresiju dodajemo kvadrat ocene privlačnosti (attr²), za slučaj da veza nije prava linija, i interakciju privlačnosti i pola iz hipoteze H2:
 
 ```{r it-transformacije, cache = koristi_cache, cache.extra = kljuc_cache}
 trening_poly <- trening %>%
@@ -2033,11 +2024,11 @@ r_poly <- cv_grupno(m_logisticka, podaci = trening_poly)
 r_poly %>% mutate(across(where(is.numeric), ~ round(.x, 3)))
 ```
 
-Iako se u sedmom poglavlju interakcija između privlačnosti i pola pokazala kao statistički značajna, njeno dodavanje zajedno sa kvadratnim članom podiže AUC u unakrsnoj validaciji sa 0,819 na svega 0,820. To je lep primer razlike između statističke značajnosti i prediktivne moći: razlika u nagibu između muškaraca i žena zaista postoji, ali pošto privlačnost kod oba pola snažno gura odluku u istom smeru, taj dodatni detalj skoro uopšte ne menja konačna predviđanja modela, pa ove dve kolone ne zadržavamo.
+AUC raste samo sa 0,819 na 0,820. Razlika u uticaju privlačnosti između polova postoji (sedmo poglavlje), ali je mala, a privlačnost kod oba pola gura odluku u istom smeru, pa se predviđanja skoro ne menjaju. Ovo je primer razlike između statističke značajnosti i koristi za predviđanje, pa ove dve kolone ne zadržavamo.
 
 ## Način imputacije
 
-U četvrtom poglavlju smo videli da ocene sa sastanka poput shar i amb nedostaju u 8% do 13% redova. Do sada smo ta prazna polja popunjavali običnom medijanom iz trening skupa, koja svakom praznom polju dodeljuje istu srednju ocenu. Sada želimo da proverimo da li će model biti tačniji ako primenimo pametniju, regresionu imputaciju. Ideja je da unutar svakog preklopa, za svaku od šest ocena koja ima prazna polja, na trening podacima obučimo linearni model koji tu ocenu predviđa na osnovu preostalih pet ocena sa tog sastanka i pola učesnika. Tako će partner koji je dobio dvojke i trojke na ostalim osobinama i za prazno polje shar dobiti nisku ocenu umesto medijane:
+Do sada smo prazna polja popunjavali medijanom, koja svakom praznom polju daje istu vrednost. Regresiona imputacija svaku od šest ocena predviđa linearnim modelom iz ostalih pet ocena sa istog sastanka i pola, naučenim samo na delu za učenje. Tako partner koji je na ostalim osobinama dobio dvojke i trojke i za prazno polje shar dobija nisku ocenu, a ne medijanu:
 
 ```{r it-imputacija, cache = koristi_cache, cache.extra = kljuc_cache, dependson = "ml-cv"}
 # funkcija regresiona_imputacija() definisana je u devetom poglavlju, uz pripremi()
@@ -2050,13 +2041,13 @@ bind_rows("medijana" = rezultati_cv %>% filter(model == "Lasso") %>% select(-mod
   mutate(across(where(is.numeric), ~ round(.x, 3)))
 ```
 
-Kada uporedimo lasso model uz imputaciju medijanom (AUC 0,836, tačnost 75,4%) i uz regresionu imputaciju (AUC 0,835, tačnost 75,4%), vidimo da su rezultati praktično identični. Razlog zašto složenija imputacija ovde ne donosi nikakav skok leži u tome što ocenama nedostaje relativno mali procenat podataka, a informaciju o praznim obrascima model je već dobio kroz našu izvedenu kolonu broj_na_ocena. Zato se u konačnom modelu držimo jednostavnije imputacije medijanom.
+Rezultati su praktično isti (AUC 0,836 uz medijanu i 0,835 uz regresiju, tačnost 75,4% u oba slučaja). Za pojedinačne sastanke razlika postoji: na 39 sastanaka gde su date ocene u proseku 4 ili niže, regresija spušta prosečnu verovatnoću „da" sa 0,08 na 0,05. Ti sastanci su i uz medijanu daleko ispod praga 0,5 (najviše 0,30, a nijedan se nije završio sa „da"), pa se odluka menja na samo 72 od 6.732 sastanka. Regresija pri tome menja samo šest ocena, a izvedene kolone prosek_ocena, ponderisana_ocena i attr_relativno ostaju popunjene medijanom. Ocenama nedostaje mali deo vrednosti, a informaciju o praznim obrascima model već dobija kroz kolonu broj_na_ocena, pa zadržavamo jednostavniju imputaciju medijanom.
 
 ## Neuravnoteženost klasa i izbor praga
 
-Pošto u trening skupu imamo 42,7% odgovora „da" i 57,3% odgovora „ne", podrazumevani prag verovatnoće od 0,50 pri kom model seče odluku više odgovara brojnijoj klasi „ne", zbog čega je kod našeg lasso modela specifičnost (82,0%) dosta viša od odziva (66,5%). Zato proveravamo kako se menjaju tačnost, preciznost, odziv i F1 mera kada prag odlučivanja pomeramo u rasponu od 0,20 do 0,70:
+U trening skupu je 42,7% odgovora „da", pa model uz prag 0,5 lakše predviđa „ne": kod lasso modela specifičnost je 82,0%, a odziv 66,6%. Zato gledamo kako se mere menjaju kada prag pomeramo od 0,20 do 0,70:
 
-```{r it-prag, cache = koristi_cache, cache.extra = kljuc_cache, fig.height = 4}
+```{r it-prag, echo = FALSE, cache = koristi_cache, cache.extra = kljuc_cache, fig.height = 4}
 set.seed(2026)
 p_lasso_cv <- cv_grupno(m_glmnet, alpha = 1, vrati_p = TRUE)
 
@@ -2077,11 +2068,11 @@ najbolji_prag <- po_pragu$prag[which.max(po_pragu$f1)]
 najbolji_prag
 ```
 
-Grafik jasno prikazuje kompromis između preciznosti i odziva. Dok se maksimalna ukupna tačnost postiže oko praga 0,45 do 0,50, F1 mera svoj vrhunac od `r format(round(max(po_pragu$f1), 3), decimal.mark = ",")` dostiže pri nižem pragu od 0,35 (naspram 0,697 na pragu 0,50). Spuštanjem praga na 0,35 govorimo modelu da lakše predviđa „da", čime pronalazimo znatno veći procenat stvarnih simpatija uz nešto više lažnih uzbuna. Zato ćemo na test skupu za lasso model pored standardnog praga 0,50 prikazati i rezultat sa pragom 0,35.
+Niži prag povećava odziv, a smanjuje preciznost. Tačnost je najveća pri pragu 0,45 do 0,50, a F1 pri pragu 0,35, gde iznosi `r format(round(max(po_pragu$f1), 3), decimal.mark = ",")` (naspram 0,697 pri pragu 0,50; u devetom poglavlju je 0,698, jer cv.glmnet() unutar svakog preklopa nasumično deli učesnike, pa se izabrano λ malo razlikuje). Sa pragom 0,35 model pronalazi mnogo više stvarnih odgovora „da", uz nešto više pogrešnih. Zato na test skupu za lasso prikazujemo i rezultat sa pragom 0,35.
 
 ## Pregled iteracija
 
-```{r it-pregled}
+```{r it-pregled, echo = FALSE}
 pregled <- bind_rows(
   "Logistička regresija, sve promenljive" =
     rezultati_cv %>% filter(model == "Logistička regresija") %>% select(-model),
@@ -2104,22 +2095,22 @@ pregled %>%
   arrange(desc(auc))
 ```
 
-Kada podvučemo crtu ispod svih isprobanih iteracija na trening skupu, vidimo da najveći dobitak donose eliminacija šuma kroz izbor promenljivih i regularizaciju (lasso, ridge i suženi skup kolona za kNN), čime svi dobri modeli dolaze u veoma uzak pojas AUC skora između 0,828 i 0,836. Nelinearne transformacije i regresiona imputacija nisu donele poboljšanje, pa na konačno testiranje izvodimo čiste, regularizovane modele i popravljeni kNN. Treba imati u vidu da su k = 151, izbor 13 kolona za kNN i prag 0,35 izabrani upravo na osnovu ovih rezultata unakrsne validacije, pa su brojevi u ovoj tabeli blago optimistični. Poštenu procenu daje tek test skup u nastavku.
+Najviše pomažu izbor promenljivih i kazna (lasso, ridge i kNN sa manje kolona), pa su svi dobri modeli u uskom pojasu AUC od 0,828 do 0,836. Kvadratni član, interakcija i regresiona imputacija ne pomažu. Pošto su k = 151, 13 kolona za kNN i prag 0,35 izabrani na osnovu ovih rezultata, brojevi u tabeli su blago optimistični, a poštenu procenu daje tek test skup.
 
 ## Konačna procena na test skupu
 
-Sada sve izabrane modele učimo na kompletnom trening skupu od 6.732 sastanka i po prvi put ih ocenjujemo na test skupu od 1.646 sastanaka (110 učesnika) koji do ovog trenutka uopšte nije korišćen.
+Izabrane modele sada učimo na celom trening skupu (6.732 sastanka) i prvi put ih proveravamo na test skupu (1.646 sastanaka, 110 učesnika).
 
 ### Postupak na primeru lasso modela
 
-Pre nego što prikažemo rezultate svih modela, ceo put od podataka do mere na test skupu prolazimo korak po korak na primeru lasso modela. Ostali modeli prolaze kroz potpuno isti postupak, a razlikuju se samo u četvrtom koraku, odnosno u tome kako se model uči:
+Postupak prikazujemo na lasso modelu, a ostali modeli se razlikuju samo u načinu učenja:
 
-1.  Podela. Test skup od 110 učesnika izdvojen je na početku devetog poglavlja i do sada nije korišćen ni za šta, ni za učenje, ni za izbor λ, ni za izbor praga.
-2.  Priprema. Funkcija pripremi() računa medijane, moduse, proseke i standardne devijacije samo na trening skupu, a onda te iste vrednosti primenjuje i na test skup.
-3.  Izbor λ. Funkcija cv.glmnet() bira jačinu kazne λ petostrukom unakrsnom validacijom, ali samo nad trening skupom, pri čemu su preklopi napravljeni po učesniku. Za svaku vrednost λ model se uči na četiri petine trening učesnika, a AUC se meri na preostaloj petini, i bira se λ sa najvećim prosečnim AUC (lambda.min).
-4.  Konačni model. Sa izabranim λ model se ponovo uči na celom trening skupu (cv.glmnet ovo radi automatski i čuva u objektu).
-5.  Predviđanje. Taj jedan model primenjujemo na test skup i za svaki sastanak dobijamo verovatnoću da je odgovor „da".
-6.  Odluka i mere. Verovatnoće veće ili jednake od 0,50 pretvaramo u „da", ostale u „ne", pa poređenjem sa stvarnim odlukama dobijamo matricu konfuzije i mere uspešnosti.
+1.  Test skup je izdvojen na početku devetog poglavlja i nije korišćen ni za učenje, ni za izbor λ, ni za izbor praga.
+2.  Funkcija pripremi() računa medijane, moduse, proseke i standardne devijacije samo na trening skupu i primenjuje ih na test skup.
+3.  Funkcija cv.glmnet() bira λ petostrukom unakrsnom validacijom po učesniku, samo na trening skupu, i uzima λ sa najvećim prosečnim AUC.
+4.  Sa izabranim λ model se uči na celom trening skupu.
+5.  Model daje verovatnoću odgovora „da" za svaki sastanak iz test skupa.
+6.  Verovatnoće od 0,5 naviše postaju „da", a ostale „ne", pa poređenjem sa stvarnim odlukama dobijamo mere (matricu konfuzije prikazujemo uz ROC krive).
 
 ```{r it-lasso-koraci, cache = koristi_cache, cache.extra = kljuc_cache}
 # korak 2: priprema naucena samo na treningu, primenjena na test
@@ -2138,23 +2129,18 @@ sum(coef(lasso_konacni, s = "lambda.min")[-1] != 0)
 # korak 5: verovatnoce za test skup
 p_test_lasso <- as.numeric(predict(lasso_konacni, newx = konacno$X_va,
                                    s = "lambda.min", type = "response"))
-round(head(p_test_lasso), 3)
 
-# korak 6: prag 0,5, matrica konfuzije i mere
-table(stvarno = test$dec, predvidjeno = as.integer(p_test_lasso >= 0.5))
+# korak 6: prag 0,5 i mere
 metrike(test$dec, p_test_lasso) %>%
   mutate(across(where(is.numeric), ~ round(.x, 3)))
 ```
 
-Unakrsna validacija na trening skupu izabrala je λ ≈ 0,026, pri kom lasso zadržava 12 kolona. To je za nijansu drugačije od λ = 0,0178 i 18 kolona iz odeljka o izboru promenljivih, jer cv.glmnet ovde koristi drugu nasumičnu podelu učesnika na preklope, a kriva AUC je oko svog maksimuma skoro ravna, pa male promene podele malo pomeraju izabrano λ. Na test skupu ovaj model daje AUC 0,821 i tačnost 75,1%, uz 415 tačno prepoznatih odgovora „da" i 821 tačno prepoznatih odgovora „ne".
-
-Test skup je u ovom postupku upotrebljen samo jednom, na samom kraju, i nijedna odluka o modelu (izbor kolona, λ, k ili praga) nije doneta na osnovu njega. Zato je mera koju dobijemo poštena procena toga kako bi se model ponašao na novim učesnicima.
+Unakrsna validacija izabrala je λ ≈ 0,026, pri kom lasso zadržava 12 kolona. To je malo drugačije od λ = 0,0178 i 18 kolona iz odeljka o izboru promenljivih, jer je podela učesnika na preklope ovde drugačija, a AUC je oko maksimuma skoro ravan, pa mala promena podele pomera izabrano λ. Na test skupu model ima AUC 0,821 i tačnost 75,1%. Test skup je upotrebljen samo ovde i nijedna odluka o modelu nije doneta na osnovu njega, pa je ovo poštena procena rada modela na novim učesnicima.
 
 ### Rezultati svih modela
 
-Na isti način sada učimo i ostale modele i poredimo ih na test skupu:
-
 ```{r it-test, cache = koristi_cache, cache.extra = kljuc_cache, dependson = c("it-knn", "it-prag", "it-lasso-koraci")}
+# izbaci_knn (13 kolona za kNN), najbolji_knn i najbolji_prag izabrani su u odeljcima o kNN i pragu
 konacno_knn <- pripremi(trening, test, izbaci = izbaci_knn)
 
 set.seed(2026)
@@ -2176,13 +2162,13 @@ metrike(test$dec, predvidjanja$Lasso, prag = najbolji_prag) %>%
   mutate(across(where(is.numeric), ~ round(.x, 3)))
 ```
 
-Na potpuno novim učesnicima iz test skupa sva četiri prava modela daju vrlo slične rezultate. Obična logistička regresija ima AUC 0,827 (tačnost 75,8%), ridge 0,824 (tačnost 75,6%), lasso 0,821 (tačnost 75,1%), a suženi kNN sa k = 151 ostvaruje 0,818, dok naivni osnovni model ima tačnost od 60,9% i AUC 0,50. Iako je logistička regresija na test skupu za nijansu ispred lasso modela, razlika od 0,006 je daleko manja od nesigurnosti same procene, što ćemo videti i kroz bootstrap interval na kraju poglavlja. Model ne menjamo naknadno na osnovu test skupa, jer bismo time test skup pretvorili u još jedan validacioni skup i izgubili poštenu procenu, pa kao glavni model zadržavamo lasso, koji je bio najbolji u unakrsnoj validaciji i koristi samo 12 kolona. Kada na lasso model primenimo niži prag odlučivanja od 0,35 koji smo pronašli u prethodnom koraku, odziv na test skupu skače sa 64,4% na čak 84,8%, dok F1 mera raste sa 0,669 na 0,697.
+Sva četiri prava modela daju slične rezultate: logistička regresija AUC 0,827 (tačnost 75,8%), ridge 0,824 (75,6%), lasso 0,821 (75,1%) i suženi kNN 0,818, dok osnovni model, koji uvek predviđa „ne", ima tačnost 60,9%, jer test skup ima više odgovora „ne" (60,9%) od trening skupa (57,3%). Njegov AUC je tačno 0,50, jer na testu svi sastanci dobijaju istu konstantu. Logistička regresija je na testu malo bolja od lasso modela, ali razlika od 0,006 nije pouzdana (bootstrap na kraju poglavlja). Model ne menjamo na osnovu test skupa, jer bi on tada postao još jedan validacioni skup, pa kao glavni zadržavamo lasso, koji je bio najbolji u unakrsnoj validaciji i koristi samo 12 kolona. Sa pragom 0,35 odziv lasso modela na testu raste sa 64,4% na 84,8%, a F1 sa 0,669 na 0,697.
 
 ### ROC krive i matrica konfuzije
 
-Kako bismo vizuelno uporedili modele kroz sve moguće pragove odlučivanja, crtamo njihove ROC krive na test skupu i prikazujemo matricu konfuzije za pobednički lasso model pri standardnom pragu od 0,50:
+ROC kriva prikazuje odziv i udeo pogrešnih „da" za sve moguće pragove. Ispod je i matrica konfuzije lasso modela uz prag 0,5:
 
-```{r it-roc, fig.height = 5}
+```{r it-roc, echo = FALSE, fig.height = 5}
 roc_kriva <- function(y, p) {
   pragovi <- c(Inf, sort(unique(p), decreasing = TRUE))
   tibble(fpr = sapply(pragovi, function(t) mean(p[y == 0] >= t)),
@@ -2206,11 +2192,11 @@ propusteno_da <- matrica["Da", "Ne"]
 pogresno_da <- matrica["Ne", "Da"]
 ```
 
-Sa grafika vidimo da se ROC krive za lasso, ridge, logističku regresiju i popravljeni kNN model skoro potpuno preklapaju i visoko izdižu iznad sive dijagonale nasumičnog pogađanja. Iz matrice konfuzije vidimo da je lasso model na 1.646 sastanaka iz test skupa tačno pogodio 415 potvrdnih i 821 odričnu odluku, dok je u 229 slučajeva propustio da prepozna „da" i u 181 slučaju pogrešno predvideo „da" kada je učesnik zapravo odbio partnera.
+ROC krive četiri prava modela se skoro preklapaju i daleko su iznad dijagonale, koja odgovara nasumičnom pogađanju. Na 1.646 sastanaka lasso je tačno predvideo 415 odgovora „da" i 821 odgovor „ne", propustio je 229 odgovora „da", a u 181 slučaju predvideo je „da" iako je učesnik odbio partnera.
 
 ### Model sa ocenama like i prob na test skupu
 
-```{r it-test-like-prob, cache = koristi_cache, cache.extra = kljuc_cache}
+```{r it-test-like-prob, echo = FALSE, cache = koristi_cache, cache.extra = kljuc_cache}
 konacno_sa <- pripremi(trening, test, izbaci = "iid")
 
 set.seed(2026)
@@ -2220,13 +2206,13 @@ test_sa <- metrike(test$dec, p_lasso_sa)
 test_sa %>% mutate(across(where(is.numeric), ~ round(.x, 3)))
 ```
 
-Kao što smo videli i na trening skupu, kada lasso modelu dozvolimo da koristi i opštu ocenu dopadanja like i procenu verovatnoće prob, AUC na test skupu raste sa 0,821 na 0,854, a tačnost na 77,0%.
+Kao i u unakrsnoj validaciji, sa kolonama like i prob AUC lasso modela na testu raste sa 0,821 na 0,854, a tačnost na 77,0%.
 
 ### Provera osetljivosti rezultata
 
-U četvrtom poglavlju smo videli da se prazni obrasci skoro uvek završavaju odgovorom „ne". Zato proveravamo da li dobar rezultat modela zavisi od tih redova, tako što ih izuzimamo iz test skupa:
+Prazni obrasci se skoro uvek završavaju odgovorom „ne" (četvrto poglavlje), pa proveravamo da li rezultat zavisi od njih, tako što ih izuzimamo iz test skupa. Na isti način izuzimamo i redove u kojima je učesnik ili partner stariji od 34 godine (peto poglavlje):
 
-```{r it-test-bez-praznih}
+```{r it-test-bez-praznih, echo = FALSE}
 sa_ocenama <- test$broj_na_ocena < 8
 
 sum(!sa_ocenama)
@@ -2235,9 +2221,7 @@ metrike(test$dec[sa_ocenama], predvidjanja$Lasso[sa_ocenama]) %>%
   mutate(across(where(is.numeric), ~ round(.x, 3)))
 ```
 
-Bez 40 praznih obrazaca AUC se menja sa 0,821 na 0,817, a tačnost sa 75,1% na 74,6%, pa rezultat modela ne zavisi od ovih redova. Na isti način proveravamo i ekstremnu starost iz petog poglavlja, tako što izuzimamo redove u kojima je učesnik ili partner stariji od 34 godine:
-
-```{r it-test-bez-ekstremnih}
+```{r it-test-bez-ekstremnih, echo = FALSE}
 ekstremna_starost <- coalesce(test$age > gornja_granica, FALSE) |
   coalesce(test$age_o > gornja_granica, FALSE)
 
@@ -2247,57 +2231,65 @@ metrike(test$dec[!ekstremna_starost], predvidjanja$Lasso[!ekstremna_starost]) %>
   mutate(across(where(is.numeric), ~ round(.x, 3)))
 ```
 
-Bez 83 takva reda AUC ostaje 0,821, a tačnost iznosi 75,0%, pa ni ekstremna starost ne utiče na rezultat.
+Bez 40 praznih obrazaca AUC se menja sa 0,821 na 0,817, a tačnost sa 75,1% na 74,6%. Bez 83 reda sa starijim učesnicima AUC ostaje 0,821, a tačnost je 75,0%. Rezultat dakle ne zavisi ni od praznih obrazaca ni od ekstremne starosti.
 
 ## Nesigurnost procene: bootstrap
 
-Pošto u test skupu imamo 110 učesnika, izračunati AUC skor od 0,821 nosi određenu dozu slučajnosti u zavisnosti od toga koji su tačno ljudi pri podeli zapali u tih 20% podataka. Da bismo izmerili interval poverenja našeg rezultata na test skupu, sprovodimo neparametarski bootstrap sa 1.000 ponavljanja. Pritom u svakoj bootstrap iteraciji ponovo uzorkujemo sa vraćanjem cele učesnike (njih 110 sa svim njihovim sastancima), kako bismo očuvali zavisnost redova unutar iste osobe:
+AUC od 0,821 zavisi i od toga koji su ljudi slučajno završili u test skupu od 110 učesnika. Zato računamo bootstrap interval poverenja sa 1.000 ponavljanja: u svakom ponavljanju uzorkujemo sa vraćanjem 110 učesnika sa svim njihovim sastancima, da bi redovi iste osobe ostali zajedno:
 
 ```{r it-bootstrap, cache = koristi_cache, cache.extra = kljuc_cache, dependson = "it-test"}
 # bootstrap interval poverenja na test skupu (uzorkujemo ucesnike sa vracanjem)
 test_ucesnici <- unique(test$iid)
 redovi_po_ucesniku <- split(seq_len(nrow(test)), test$iid)
 
+# u svakom uzorku: AUC lasso modela i razlika logisticka regresija - lasso
 auc_bootstrap <- function(ucesnici, indeksi) {
   redovi <- unlist(redovi_po_ucesniku[as.character(ucesnici[indeksi])])
-  auc(test$dec[redovi], predvidjanja$Lasso[redovi])
+  y <- test$dec[redovi]
+  lasso <- auc(y, predvidjanja$Lasso[redovi])
+  c(lasso, auc(y, predvidjanja[["Logistička regresija"]][redovi]) - lasso)
 }
 
 set.seed(2026)
 boot_rezultat <- boot::boot(test_ucesnici, auc_bootstrap, R = 1000)
 
-ip_lasso <- boot::boot.ci(boot_rezultat, type = "perc")$percent[4:5]
+ip_lasso <- boot::boot.ci(boot_rezultat, type = "perc", index = 1)$percent[4:5]
+ip_razlika <- boot::boot.ci(boot_rezultat, type = "perc", index = 2)$percent[4:5]
 
-round(c(auc = boot_rezultat$t0, donja = ip_lasso[1], gornja = ip_lasso[2]), 3)
+round(rbind(lasso_auc = c(vrednost = boot_rezultat$t0[1], donja = ip_lasso[1], gornja = ip_lasso[2]),
+            razlika_log_lasso = c(boot_rezultat$t0[2], ip_razlika)), 3)
+mean(boot_rezultat$t[, 2] < 0)
 ```
 
-Dobijeni 95% bootstrap interval poverenja za AUC lasso modela na test skupu kreće se od 0,783 do 0,857, što potvrđuje da model stabilno i pouzdano razdvaja klase na novim ispitanicima. Pri tome bootstrap ponovo uzorkuje samo test učesnike, dok sam model ostaje isti, pa interval meri nesigurnost koja potiče od izbora test skupa, a ne i od izbora trening skupa. Interval je ipak dovoljno širok da razlike od 0,01 do 0,02 u AUC skoru između najboljih modela treba tumačiti oprezno, jer bi se sa drugačijim izborom test učesnika redosled modela lako mogao promeniti.
+95% interval poverenja za AUC je od 0,783 do 0,857, pa je i donja granica daleko iznad 0,5, koliko daje nasumično pogađanje. Bootstrap uzorkuje samo test učesnike, a model ostaje isti, pa interval meri nesigurnost zbog izbora test skupa, a ne i trening skupa. U istim uzorcima računamo i razliku AUC između logističke regresije i lasso modela, pa oba modela poredimo na istim ljudima. Razlika iznosi 0,006, sa intervalom od −0,017 do 0,028. Interval obuhvata nulu, a lasso je bolji u 28% uzoraka, pa test ne pokazuje da je logistička regresija zaista bolja: sa drugim test učesnicima redosled modela bi mogao da se okrene.
 
 # Zaključak
 
-U ovom seminarskom radu sproveli smo kompletnu analizu Speed Dating skupa podataka, od čišćenja sirove tabele sa 195 kolona i ispitivanja mehanizma nedostajućih vrednosti, preko testiranja statističkih hipoteza i inženjeringa novih promenljivih pa sve do treniranja klasifikacionih modela.
+U radu smo prošli ceo put od sirove tabele sa 195 kolona do modela koji predviđa odluku sa sastanka: čišćenje, nedostajuće i ekstremne vrednosti, statističke testove, nove promenljive i mašinsko učenje. Pošto se svaki učesnik pojavljuje u više redova, glavne rezultate proveravali smo i po učesniku, a ne samo po redovima.
 
 ## Odgovori na istraživačka pitanja
 
--   Hipoteza H1 je potvrđena. Muškarci su u proseku manje izbirljivi na brzim sastancima i daju potvrdan odgovor u 47,4% slučajeva naspram 36,5% kod žena. Razlika je visoko statistički značajna i na nivou sastanaka i na nivou pojedinačnih učesnika (p \< 0,001), uz umeren efekat od oko 11 procentnih poena.
--   Hipoteza H2 je potvrđena. Logistička regresija sa interakcijom je pokazala da fizička privlačnost partnera jače utiče na odluku muškaraca nego žena (OR interakcije = 1,19, p \< 0,001). Svaki dodatni poen na skali privlačnosti povećava šansu za odgovor „da" za 2,17 puta kod muškaraca, u poređenju sa 1,82 puta kod žena.
--   Hipoteza H3 je delimično potvrđena. Kada svakog učesnika poredimo sa njim samim, on kaže „da" u 44,6% sastanaka sa osobom iste rase naspram 38,4% sa osobom druge rase (p \< 0,001). Taj efekat je izražen kod žena (razlika od 10,9 poena), dok kod muškaraca nije značajan (1,8 poena, p = 0,30). Uticaj manje razlike u godinama je statistički značajan (p \< 0,001), ali praktično zanemarljiv (verovatnoća superiornosti 0,52).
--   Hipoteza H4 je u potpunosti potvrđena kroz dve nezavisne provere. Iako učesnici, a posebno žene, u uvodnim upitnicima tvrde da su im inteligencija i iskrenost važnije od izgleda, modeli nad stvarnim odlukama i samoprocena učesnika dan nakon događaja (gde privlačnost skače sa 24,0 na 32,4 poena) pokazuju da na četvorominutnom sastanku odluku dominantno određuju privlačnost, zajednička interesovanja i zabavnost.
+-   H1 je potvrđena. Muškarci kažu „da" u 47,4% sastanaka, a žene u 36,5%. Razlika od oko 11 procentnih poena je značajna i po sastancima i po učesnicima (p \< 0,001).
+-   H2 je potvrđena, ali je razlika između polova mala. U logističkoj regresiji svaki poen privlačnosti množi šansu za „da" sa 2,17 kod muškaraca i sa 1,82 kod žena (OR interakcije 1,19, p \< 0,001). Provera po učesniku daje manju razliku: 16,5 prema 15,0 procentnih poena po poenu privlačnosti (p = 0,034).
+-   H3 je delimično potvrđena. Kada svakog učesnika poredimo sa njim samim, on kaže „da" u 44,6% sastanaka sa osobom iste rase i u 38,4% sa osobom druge rase (p \< 0,001). Efekat postoji kod žena (10,9 poena), a kod muškaraca nije značajan (1,8 poena, p = 0,30). Manja razlika u godinama ima stvaran, ali mali uticaj: ista osoba kaže „da" partnerima koji su joj u proseku bliži po godinama za manje od pola godine (3,46 prema 3,90, p \< 0,001).
+-   H4 je potvrđena, izraženije kod žena. Žene u upitniku pre događaja inteligenciju stavljaju ispred izgleda, ali u modelu nad stvarnim odlukama privlačnost ima najveći koeficijent. U upitniku posle događaja (talasi 15 do 21) učesnici privlačnosti daju 32,4 poena umesto ranijih 24,0. Na četvorominutnom sastanku odluku najviše određuju privlačnost, zajednička interesovanja i zabavnost.
 
 ## Modeli
 
-U delu sa mašinskim učenjem pokazali smo da regularizovani linearni modeli daju najbolje rezultate pri predviđanju odluke sa sastanka. Lasso model, koji smo na osnovu unakrsne validacije izabrali kao glavni, od 96 početnih kolona zadržao je svega 12 najbitnijih prediktora i na nezavisnom test skupu ostvario AUC skor od 0,821 (uz 95% bootstrap interval poverenja od 0,783 do 0,857) i tačnost od 75,1%, čime je ubedljivo nadmašio osnovni model čija je tačnost 60,9%. Ridge i obična logistička regresija su na test skupu bili praktično jednako dobri (AUC 0,824 i 0,827), što pokazuje da je za ovaj problem ključno koje promenljive model dobija, a manje koji linearni model koristimo. Kao najvažniji prediktori u modelu izdvojile su se ocene privlačnosti, zajedničkih interesovanja i zabavnosti, zajedno sa našim izvedenim promenljivim attr_relativno, koja poredi ocenu sa dotadašnjim prosekom ocenjivača, i broj_na_ocena, koja beleži broj preskočenih ocena na formularu. Pri tome treba razlikovati predviđanje od uzroka: broj_na_ocena dobro predviđa odluku, ali nije njen uzrok, već pre svega izdvaja prazne obrasce, koji se skoro uvek završavaju odgovorom „ne". Takođe smo demonstrirali kako uklanjanje nebitnih kolona rešava problem prokletstva dimenzionalnosti kod algoritma kNN, čiji je AUC u unakrsnoj validaciji nakon sužavanja skupa prediktora skočio sa 0,768 na 0,828.
+U unakrsnoj validaciji najbolji su bili lasso i ridge (AUC 0,836 i 0,832). Lasso, izabran kao glavni model, od 96 kolona zadržava 12 i na test skupu ima AUC 0,821 (95% bootstrap interval od 0,783 do 0,857) i tačnost 75,1%, naspram 60,9% kod osnovnog modela koji uvek kaže „ne". Ridge, obična logistička regresija i suženi kNN su na testu u istom pojasu (AUC od 0,818 do 0,827), a bootstrap pokazuje da je prednost logističke regresije od 0,006 u granicama slučajnosti. Za ovaj problem je dakle važnije koje promenljive model dobija nego koji od ovih modela koristimo.
+
+Najveće koeficijente u lasso modelu imaju privlačnost, zajednička interesovanja i zabavnost, a zatim naše nove promenljive attr_relativno, koja poredi ocenu sa dotadašnjim prosekom ocenjivača, i broj_na_ocena. Kolona broj_na_ocena dobro predviđa odluku, ali nije njen uzrok: ona pre svega izdvaja prazne obrasce, koji se skoro uvek završavaju sa „ne". Kod kNN modela izbacivanje nevažnih kolona podiglo je AUC u unakrsnoj validaciji sa 0,768 na 0,826 (pri k = 51), što potvrđuje da su ga kvarile nevažne kolone.
 
 ## Ograničenja
 
--   Specifičnost uzorka. Svi ispitanici u eksperimentu su postdiplomski studenti Univerziteta Kolumbija, mahom u srednjim dvadesetim godinama, pa se zaključci o uticaju rase i godina ne mogu automatski preslikati na opštu populaciju.
--   Zavisnost opažanja po učesniku. Pošto svaki učesnik donosi između 5 i 22 odluke tokom večeri, redovi u tabeli nisu nezavisni. Ovaj problem smo kontrolisali grupisanjem po učesniku prilikom podele na trening i test skup, tokom unakrsne validacije i u bootstrap analizi, dok bi za formalno modelovanje korelacione strukture unutar osobe bilo potrebno koristiti mešovite modele sa slučajnim efektima.
--   Format od četiri minuta. Činjenica da inteligencija, iskrenost i ambicioznost slabo utiču na odluku direktna je posledica toga što za četiri minuta razgovora te osobine nije ni moguće dobro proceniti, pa se naši zaključci odnose isključivo na mehanizam prvog utiska.
--   Mehanizam nedostajanja ocena. Nedostajanje nije slučajno, a najjači signal daje 189 praznih obrazaca, od kojih se samo 4 završavaju odgovorom „da". Ne znamo da li su ti učesnici svesno rekli „ne" ili je obrazac ostao nepopunjen. Model ovu informaciju koristi preko kolone broj_na_ocena, ali kada takve redove izuzmemo iz test skupa, AUC se menja samo sa 0,821 na 0,817.
+-   Uzorak. Učesnici su postdiplomci jednog američkog univerziteta, uglavnom sredinom dvadesetih godina, pa zaključke o rasi i godinama ne možemo preneti na celu populaciju.
+-   Zavisnost redova. Svaki učesnik donosi od 5 do 22 odluke, pa redovi nisu nezavisni. To smo uzeli u obzir testovima po učesniku i podelom po učesniku u unakrsnoj validaciji, test skupu i bootstrapu. Potpuno rešenje bili bi mešoviti modeli sa slučajnim efektom za učesnika, koji nisu deo ovog rada.
+-   Format od četiri minuta. Inteligencija, iskrenost i ambicioznost slabo utiču na odluku verovatno i zato što se za četiri minuta teško mogu proceniti, pa se zaključci odnose na prvi utisak.
+-   Prazni obrasci. Od 189 praznih obrazaca samo 4 se završavaju sa „da", a ne znamo da li su učesnici svesno rekli „ne" ili obrazac nisu popunili. Bez tih redova AUC na testu je 0,817 umesto 0,821, pa rezultat ne zavisi od njih.
 
 ## Mogući nastavak rada
 
-Kao prirodan nastavak ovog istraživanja, analiza bi se mogla proširiti uvođenjem hijerarhijskih modela sa slučajnim efektima za učesnika i partnera, modelovanjem uzajamnog poklapanja (match) na nivou para umesto pojedinačne odluke, kao i ispitivanjem efekta kontrasta, odnosno proverom da li veoma privlačan prethodni sagovornik smanjuje šansu da učesnik kaže „da" narednoj osobi za stolom. Ovaj efekat su na istim podacima već ispitali Bhargava i Fisman (2014), pa bi njihov rad bio prirodna polazna tačka.
+Analiza bi se mogla proširiti mešovitim modelima sa slučajnim efektima za učesnika i partnera, predviđanjem poklapanja (match) na nivou para umesto pojedinačne odluke i ispitivanjem efekta kontrasta, odnosno da li veoma privlačan prethodni partner smanjuje šansu za „da" sledećem. Taj efekat su na istim podacima ispitali Bhargava i Fisman (2014), pa bi njihov rad bio prirodna polazna tačka.
 
 # Literatura
 

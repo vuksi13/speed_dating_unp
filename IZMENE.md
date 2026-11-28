@@ -97,9 +97,65 @@ Later fix: the intro sentence "veličina efekta koliko je velik" was unclear. It
 | Rare-category code simplified into one chunk; the saved data set is byte-for-byte identical | Shorter; model results don't change |
 | Chapter about 40% shorter (3,053 → 1,822 words) | The seminar has to be shorter |
 
+Also tested (not added): extra feature ideas from an outside suggestion: minimum and spread of the six ratings, partner's attractiveness minus own self-rating (`attr - attr3_1`), same race × race importance, same career, a blank-form flag, and counting blanks over 6 traits instead of 8. None improved the lasso in cross-validation (all within ±0.001 AUC, most slightly lower; all together 0.833 vs 0.835), so the model stays as it is. The suggested "person-centered attractiveness" already exists as `attr_relativno`, in the stricter version that uses only earlier dates.
+
+## Chapter 9: Mašinsko učenje
+
+| What | Why |
+|---|---|
+| Explained why the baseline model's AUC is 0.47, not 0.50 (each fold gets a slightly different constant, so pooled predictions aren't identical) | The table showed 0.47 without explanation; a likely defence question |
+| Noted that logistic regression has almost the same F1 as lasso (0.699 vs 0.698) because it finds more real "yes" answers | The old text called lasso best without mentioning this |
+| "Improvement of about 2 percentage points in AUC" changed to "about 0.02" | AUC isn't a percentage |
+| Removed the claim that the lasso without `like` "stays close in accuracy" | It wasn't checked |
+| The kNN "curse of dimensionality" explanation is now called an assumption, tested in chapter 10 | It was stated as a fact before being tested |
+| Metrics and models described in two short tables instead of bullet lists; metric code and library loading hidden; fold-size printout removed | About 31% shorter (2,524 → 1,737 words); model code unchanged, results identical |
+
+## Chapter 10: Iteracije modela
+
+| What | Why |
+|---|---|
+| VIF section now says what we do with the result: columns stay, because lasso and ridge handle overlap (lasso dropped `prosek_ocena` itself), but plain logistic regression coefficients for these columns aren't interpreted. Also added `ponderisana_ocena` VIF 14.7 in the first model | The old text measured multicollinearity but never said what follows from it |
+| kNN result stated with numbers (13 columns vs all: AUC 0.826 vs 0.768 at k = 51) instead of "fully confirms our hypothesis" | Overclaim removed; the numbers show it |
+| Bootstrap: "the model separates classes stably and reliably" replaced with what the interval shows (the lower bound 0.783 is far above 0.5; the interval is about 0.07 wide, so 0.01–0.02 differences between models aren't reliable) | Overclaim removed |
+| Lasso recall at threshold 0.5: 66.5% → 66.6% | Matches the output |
+| Plot, table and check code hidden (λ curves, kNN grid, coefficients, threshold plot, overview, ROC, like/prob, sensitivity checks); preview of six test probabilities removed; the two sensitivity checks merged into one paragraph | About 36% shorter (3,939 → 2,514 words); all results identical after re-running |
+| Baseline model explained in chapters 9 and 10: it always says "no", so its accuracy equals the share of "no" (57.3% in training, 60.9% in test); on the test set its AUC is exactly 0.50 because every date gets the same constant | The two chapters showed different numbers for the same model without saying why |
+| "uprosečava" replaced with "uzima prosek mnogo sastanaka, pa predviđanje postaje previše uopšteno" | Awkward word |
+| Regression imputation: added what happens on single dates. On 39 dates whose given ratings average 4 or lower, the average "yes" probability drops from 0.08 to 0.05, but all were far below 0.5 already (none ended in "yes"), so the decision changes on only 72 of 6,732 dates (cross-validation, test set not used) | The text said the results are the same without showing that low-rated partners don't get a wrong prediction from the median |
+| Bootstrap now also measures the AUC difference between logistic regression and lasso on the same samples: 0.006, interval −0.017 to 0.028, lasso better in 28% of samples | Logistic regression beat lasso on the test set; this shows the gap is within chance, so keeping lasso (best in cross-validation) is justified. The lasso interval itself is unchanged (0.783–0.857) |
+
+## Chapter 11: Zaključak
+
+| What | Why |
+|---|---|
+| H2: added the per-person check (16.5 vs 15.0 percentage points per attractiveness point, p = 0.034) and "the difference between genders is small" | The conclusion only gave the row-level model, which overstates certainty |
+| H3 age: probability of superiority 0.52 → 0.525, p < 0.001 → p = 0.00013 | Matches chapter 7 |
+| H4: "u potpunosti potvrđena kroz dve nezavisne provere" → "potvrđena, izraženije kod žena"; noted that the after-event survey covers waves 15–21 | Overclaim: both checks use the same people, so they aren't independent; wording now matches the chapter 7 summary table |
+| Models: "regularized linear models give the best results" → "lasso and ridge were best in cross-validation"; added that logistic regression's 0.006 test advantage is within chance (bootstrap) | On the test set logistic regression scored highest, so the old sentence was only true for cross-validation |
+| kNN: "AUC rose from 0.768 to 0.828" → "from 0.768 to 0.826 at k = 51"; "demonstrated that it solves the curse of dimensionality" softened | The old numbers compared different k values (51 vs 151) |
+| Limitations: "is a direct consequence of the four-minute format" → "probably partly because" | It's an interpretation, not something the data shows |
+| Added an opening sentence that the main results were also checked per participant; text tightened throughout | Ties the conclusion to the method used in every chapter; 750 → 644 words |
+
+## Final pass (outside review, 28 Nov)
+
+| What | Why |
+|---|---|
+| Chapter 1: added a note that code for charts, summary tables and helper checks is hidden, and that the full code is in the Rmd file | The assignment asks for code at each step; this explains why some steps show only the output |
+| Chapter 6: the two bar charts no longer cut off labels (`0.51`, `27.2`) or the title; labels always show the same number of decimals (0.40, 18.0); legend moved below the chart | Labels and title were clipped at the right edge |
+| Chapter 7, H3 age: added a per-person check (paired Wilcoxon). For 492 people, the average age gap is 3.46 years on "yes" dates and 3.90 on "no" dates (p < 0.001), and 61% of people say "yes" to partners who are closer in age on average. Conclusion changed from "negligible" to "real but small (under half a year)" in chapter 7, its summary table, and chapter 11 | Every other hypothesis was checked per person except this one. The row-level test mixes different people, like with race, and hid part of the effect |
+| Chapter 7, H4: "dva nezavisna načina" → "dva načina" | Both checks use the same people, so they aren't independent (same fix as chapter 11) |
+| Chapter 9: the metric functions (`auc()`, `metrike()`) are now shown | They are used in every model evaluation, so they're core code, not display code |
+| Chapter 10: "Desno, gde je kazna skoro nula" → "Levo" under the λ plot | Penalty grows from left to right, so the near-zero penalty is on the left |
+| Chapter 10: explained why lasso F1 at threshold 0.5 is 0.697 here and 0.698 in chapter 9 | `cv.glmnet()` randomly splits people inside each fold, and here it runs from a different random state. Making them equal would require re-running and changing all chapter 9 results |
+| Chapter 10: removed the first confusion matrix (0/1); only the Da/Ne version next to the ROC curves remains | The same matrix was printed twice |
+| Chapter 10: noted that regression imputation only changes the six ratings; `prosek_ocena`, `ponderisana_ocena` and `attr_relativno` stay median-filled | That's what the code does; better to state it than have it found |
+| Chapter 10: comment in the final test code saying where `izbaci_knn`, `najbolji_knn` and `najbolji_prag` come from | They are created in chunks whose code is hidden |
+
+Not changed: counting `broj_na_ocena` over 6 ratings instead of 8 (without `like` and `prob`). We already tested it in chapter 8 (cross-validation AUC 0.834 vs 0.835 now), so the change would only lower the result slightly and move every model number. `like` and `prob` are left out of the models because their values almost restate the decision. Whether the fields are empty doesn't reveal the decision, apart from fully blank forms, which the six ratings already show.
+
 ## Later chapters affected by earlier fixes
 
-Still to update when we reach chapter 11: the H2 bullet should mention the per-person check (small difference, p = 0.034).
+None left: all chapters are reviewed.
 
 
 Numbers already updated in chapters 7–10 after the chapter 3 fixes: H4 now has 124 people (participant 528 was dropped before because of a blank field), attractiveness 24.0 → 32.4 points; small model changes (logistic regression CV accuracy 74.9%, test 75.8%; recall at threshold 0.35: 84.8%). Main results unchanged: lasso test AUC 0.821, accuracy 75.1%.
